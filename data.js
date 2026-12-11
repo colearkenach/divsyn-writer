@@ -46,6 +46,12 @@ export function createDataTabs({ h, api, store, picUrl, picture = null, goTab, h
     const form = h('div', { class: 'yw-dform' });
     const empty = h('div', { class: 'yw-sub yw-dempty' });
 
+    const mainCol = h('div', { class: 'yw-col yw-dmain' },
+        h('div', { class: 'yw-row yw-dhead' },
+            h('div', { class: 'yw-grow' }, title, subline),
+            dirtyLabel, btnRevert, btnSave),
+        h('div', { class: 'yw-row', style: 'font-size:12px' }, msg, h('span', { class: 'yw-spacer' }), btnExpand, btnCollapse),
+        empty, form);
     const el = h('div', { class: 'yw-data' },
         h('div', { class: 'yw-col yw-dside' },
             moreSel,
@@ -54,12 +60,7 @@ export function createDataTabs({ h, api, store, picUrl, picture = null, goTab, h
             list,
             h('div', { class: 'yw-row' }, btnNew),
             newBox),
-        h('div', { class: 'yw-col yw-dmain' },
-            h('div', { class: 'yw-row yw-dhead' },
-                h('div', { class: 'yw-grow' }, title, subline),
-                dirtyLabel, btnRevert, btnSave),
-            h('div', { class: 'yw-row', style: 'font-size:12px' }, msg, h('span', { class: 'yw-spacer' }), btnExpand, btnCollapse),
-            empty, form));
+        mainCol);
 
     search.addEventListener('input', () => { if (S.tab) store('dsearch.' + S.tab, search.value || null); renderList(); });
     moreSel.addEventListener('change', () => {
@@ -189,6 +190,8 @@ export function createDataTabs({ h, api, store, picUrl, picture = null, goTab, h
         if (d && d.path === path) return;
         if (d && isDirty(d) && !confirm(`Leave ${d.file} without saving? Your changes to it will be lost.`)) return;
         await open(path);
+        // One column (a phone): the form is under the list, so bring it into view.
+        if (getComputedStyle(el).gridTemplateColumns.trim().split(/\s+/).length === 1) mainCol.scrollIntoView({ block: 'start', behavior: 'smooth' });
     }
 
     async function open(path, keepMsg = false) {
@@ -220,7 +223,7 @@ export function createDataTabs({ h, api, store, picUrl, picture = null, goTab, h
             title.textContent = t ? t.label : '';
             subline.textContent = '';
             form.replaceChildren();
-            empty.textContent = t ? `Pick ${article(t.single)} on the left, or make a new one.` : 'No data of this kind in the project.';
+            empty.textContent = t ? `Pick ${article(t.single)} from the list, or make a new one.` : 'No data of this kind in the project.';
             updateDirty();
             return;
         }
@@ -995,7 +998,7 @@ export function createDataTabs({ h, api, store, picUrl, picture = null, goTab, h
         render();
         (el.closest('.yw-root') || document.body).append(box);
         const r = anchor.getBoundingClientRect();
-        const w = grid ? 560 : thumbs ? 460 : 380;
+        const w = Math.min(grid ? 560 : thumbs ? 460 : 380, window.innerWidth - 16);      // (a phone: the screen's width)
         box.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, r.left)) + 'px';
         const below = window.innerHeight - r.bottom;
         if (below > 320 || below > r.top) { box.style.top = (r.bottom + 4) + 'px'; box.style.maxHeight = (below - 16) + 'px'; }

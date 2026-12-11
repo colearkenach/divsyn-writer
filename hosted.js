@@ -4,9 +4,9 @@
 // from GitHub; every Save is a commit to your own branch (writer/<your login>), and Send for review opens a pull request
 // for Cole. This file signs in, shows progress, and hands the writer's page (panel.js, the same file the local writer
 // uses) a `hosted` object: call() runs a request in the worker; artUrl() and picture() show the game's pictures.
-import { mount } from './panel.js?v=268cbdb629';
+import { mount } from './panel.js?v=c7e04596dd';
 
-const CONFIG = { owner: 'colearkenach', repo: 'Divinity-Syndrome', base: 'main', api: 'https://api.github.com', version: '268cbdb629' };
+const CONFIG = { owner: 'colearkenach', repo: 'Divinity-Syndrome', base: 'main', api: 'https://api.github.com', version: 'c7e04596dd' };
 const TOKEN_KEY = 'divsyn.hosted.token';
 const app = document.getElementById('app');
 

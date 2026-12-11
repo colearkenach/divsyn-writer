@@ -48,7 +48,6 @@
   .yw-main { grid-template-columns: 1fr; grid-auto-rows: max-content; overflow: auto; align-content: start; }
   .yw-main > .yw-col { min-height: auto; }
   .yw-card, .yw-card.grow { flex: none; }
-  .yw-editor { min-height: 360px; }
   .yw-problems { max-height: none; }
 }
 
@@ -288,9 +287,14 @@
 .yw-popitem.none { color: var(--yw-muted, #999); font-style: italic; }
 .yw-poplabel { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .yw-popsub { color: var(--yw-muted, #999); font-size: 11.5px; margin-left: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 55%; }
+/* One column (narrow): the list, then the form at its full height; the data view scrolls as a whole, with the
+   title and Save pinned at the top. */
 @container yw (max-width: 760px) {
-  .yw-data { grid-template-columns: 1fr; }
-  .yw-dlist { max-height: 30vh; }
+  .yw-data { grid-template-columns: 1fr; grid-auto-rows: max-content; align-content: start; overflow-y: auto; }
+  .yw-dside, .yw-dmain { min-height: auto; }
+  .yw-dlist { flex: none; max-height: 40vh; }
+  .yw-dform { flex: none; overflow: visible; padding-right: 0; }
+  .yw-dhead { position: sticky; top: 0; z-index: 3; background: var(--yw-bg); padding: 6px 0; border-bottom: 1px solid var(--yw-border); }
   .yw-frow { grid-template-columns: 1fr; gap: 2px; }
 }
 .yw-dempty:empty { display: none; }
@@ -299,3 +303,15 @@
 .yw-popitem.tile { padding: 2px; border: 1px solid transparent; }
 .yw-popitem.tile.on { border-color: var(--yw-accent, #e0a050); }
 .yw-poplist.grid .yw-popitem.none { width: 46px; height: 46px; justify-content: center; font-style: normal; font-size: 18px; }
+
+/* Narrow: a tall editor and preview (after `.yw-root .yw-editor` above, which they override) */
+@container yw (max-width: 760px) {
+  .yw-root .yw-editor, .yw-root .yw-preview { min-height: max(360px, 60vh); }
+  .yw-root .yw-editor { white-space: pre-wrap; overflow-wrap: anywhere; }      /* no sideways scrolling on a phone */
+}
+
+/* Phones: the whole page scrolls (the header and tabs scroll away) instead of panes scrolling inside a fixed page. */
+@media (max-width: 760px) {
+  .yw-root { height: auto; min-height: 100%; }
+  .yw-root .yw-main, .yw-root .yw-left, .yw-root .yw-data { overflow: visible; }
+}

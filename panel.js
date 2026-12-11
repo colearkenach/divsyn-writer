@@ -1,7 +1,7 @@
 // DivSyn Writer page (http://127.0.0.1:5056/), formerly the Yarn Writer. SillyTavern's wand menu opens it in its
 // own tab. Scenes (Yarn drafts) plus the game's data tabs (data.js). All project work happens in the local helper
 // (server.py); this file is only the interface.
-import { createDataTabs } from './data.js?v=268cbdb629';     // (the hosted build fills in its version)
+import { createDataTabs } from './data.js?v=c7e04596dd';     // (the hosted build fills in its version)
 
 export const VERSION = '2.0.0';
 
