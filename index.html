@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>DivSyn Writer</title>
+<link id="yw-css" rel="stylesheet" href="panel.css?v=268cbdb629">
+<style>
+  html, body { height: 100%; margin: 0; }
+  body { background: #18181b; color: #e4e4e7; font-family: system-ui, "Segoe UI", sans-serif; padding: 16px; box-sizing: border-box; color-scheme: dark; }
+  #app { height: 100%; }
+  /* the sign-in and loading screens (before the writer's page is in place) */
+  .yw-gate { max-width: 640px; margin: 40px auto; border: 1px solid var(--yw-border); border-radius: 8px; padding: 16px 18px; display: flex; flex-direction: column; gap: 10px; height: auto; }
+  .yw-gate strong { font-size: 17px; }
+  .yw-gate .yw-sub { color: var(--yw-muted); font-size: 13.5px; line-height: 1.5; }
+  .yw-gate .yw-bad { color: var(--yw-error); font-size: 13.5px; }
+  .yw-gate label.yw-flabel { display: block; font-size: 12px; color: var(--yw-muted); margin-bottom: 4px; }
+  .yw-gate input[type=password] { width: 100%; box-sizing: border-box; background: var(--yw-field); color: var(--yw-fg); border: 1px solid var(--yw-border); border-radius: 6px; padding: 7px 9px; font: inherit; }
+  .yw-gate ol { margin: 6px 0; padding-left: 20px; line-height: 1.5; }
+  .yw-gate details summary { cursor: pointer; font-size: 13.5px; }
+  .yw-gate progress { width: 100%; }
+  /* the GitHub bar in the writer's header */
+  .yw-gh { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12.5px; min-width: 0; }
+  .yw-gh-msg { color: var(--yw-muted); max-width: 420px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .yw-gh-msg.ok { color: var(--yw-ok); }
+  .yw-gh-msg.bad { color: var(--yw-error); }
+  .yw-gh-branch a, .yw-gh-branch span { color: var(--yw-fg); text-decoration: none; border: 1px solid var(--yw-border); border-radius: 999px; padding: 2px 9px; white-space: nowrap; }
+  .yw-gh-branch a:hover { border-color: var(--yw-accent); }
+  .yw-gh-badge { margin-left: 6px; color: #111; background: var(--yw-warning); border-radius: 4px; padding: 0 5px; font-size: 11px; }
+  .yw-gh-more { width: 44px !important; padding: 3px 6px !important; }
+</style>
+</head>
+<body>
+<div id="app" class="yw-root"></div>
+<script type="module" src="hosted.js?v=268cbdb629"></script>
+</body>
+</html>
