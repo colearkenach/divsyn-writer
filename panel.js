@@ -1,9 +1,14 @@
 // DivSyn Writer page (http://127.0.0.1:5056/), formerly the Yarn Writer. SillyTavern's wand menu opens it in its
 // own tab. Scenes (Yarn drafts) plus the game's data tabs (data.js). All project work happens in the local helper
 // (server.py); this file is only the interface.
-import { createDataTabs } from './data.js?v=c7e04596dd';     // (the hosted build fills in its version)
+import { createDataTabs } from './data.js?v=4df05a0340';     // (the hosted build fills in its version)
 
 export const VERSION = '2.0.0';
+
+// The writing aids for Yarn scenes (yarn_tools.js, shared with the B&S Writer). A helper started before they were added
+// doesn't serve that file: the page then works as it did, without them.
+let YT = null;
+try { YT = await import('./yarn_tools.js?v=4df05a0340'); } catch { YT = null; }
 
 const DATA_TABS = [['characters', 'Characters'], ['classes', 'Classes'], ['manifests', 'Manifests'], ['weapons', 'Weapons'],
     ['powers', 'Powers'], ['status', 'Status Effects'], ['notes', 'Notes'], ['battles', 'Battles'], ['more', 'More']];
@@ -130,6 +135,83 @@ export function mount(root, { baseUrl = '', hosted = null } = {}) {
     notesToggle.checked = state.showNotes;
     const problemsList = h('div', { class: 'yw-problems' });
 
+    // ---- writing aids (Dec 2026): who is speaking and whether they are in the game, autocomplete, + Insert ----------
+    // yarn_tools.js is shared with the B&S Writer; this is what it needs to know about this game (/api/scene-kit).
+    const kit = { data: null, byId: new Map(), byName: new Map() };
+    async function loadKit() {
+        if (!YT) return;
+        try { kit.data = await api('/api/scene-kit'); } catch (e) { addLog('The command list could not be read: ' + e.message, 'err'); return; }
+        kit.byId.clear(); kit.byName.clear();
+        for (const c of kit.data.characters) {
+            const p = { id: c.id, name: c.name, speaker: c.speaker, emotions: c.emotions, tags: c.tags, badge: 'Character', cls: 'other', noStage: !c.art || c.id === 'MC',
+                icon: c.art ? artUrl(`/api/portrait?name=${encodeURIComponent(c.id)}&emotion=Normal&tag=`) : '', detail: [c.id, c.art ? '' : 'no portraits'].filter(Boolean).join(' \u00b7 ') };
+            kit.byId.set(c.id.toLowerCase(), p);
+            for (const n of [c.id, c.name, c.name.split(' ')[0], c.speaker, ...c.aliases]) if (n && !kit.byName.has(n.toLowerCase())) kit.byName.set(n.toLowerCase(), p);
+        }
+        aids?.refresh();
+        if (state.view === 'preview') renderPreview();
+    }
+    const person = id => kit.byId.get(String(id).toLowerCase()) || kit.byName.get(String(id).toLowerCase()) || null;
+    const isMinor = label => (kit.data?.speakers || []).some(([s]) => s.toLowerCase() === label.toLowerCase());
+    function whoIs(label, here) {
+        const low = label.trim().toLowerCase(), p = kit.byName.get(low);
+        if (p) return { person: p, how: here.some(id => person(id) === p) ? 'stage' : 'name' };
+        const guesses = isMinor(label.trim()) ? [] : [...new Set([...kit.byName].filter(([n]) => low.length > 2 && (n.startsWith(low) || low.split(/\s+/).includes(n))).map(([, q]) => q))].slice(0, 2);
+        return { person: null, how: 'none', guesses: guesses.map(q => ({ ...q, name: q.speaker || q.name })), known: isMinor(label.trim()) };
+    }
+    const names = (list, more = () => ({})) => (list || []).map(value => ({ value, ...more(value) }));
+    const game = {
+        indent: '    ',
+        openSlots: true,
+        searchHint: 'Find a command, e.g. portrait, flag, music\u2026',
+        commands: () => kit.data?.commands || [],
+        functions: () => kit.data?.functions || [],
+        person,
+        resolve: whoIs,
+        speakers(here) {
+            const on = new Set(here.map(person));
+            return [...(kit.data?.characters || []).map(c => person(c.id)).map(p => ({ ...p, value: p.speaker || p.name, label: p.name, detail: p.detail + (on.has(p) ? ' \u00b7 on stage' : ''), rank: on.has(p) ? 0 : isMinor(p.speaker || p.name) ? 2 : 6 })),
+                ...(kit.data?.speakers || []).filter(([s]) => !kit.byName.has(s.toLowerCase())).map(([s, n]) => ({ value: s, badge: 'not in the game', cls: 'none', detail: `${n} line${n === 1 ? '' : 's'} in other scenes`, rank: 7 }))];
+        },
+        stage(cmd, a, slots) {
+            const s = String(a[0] || '').toLowerCase();
+            if (cmd === 'show_portrait' && a.length > 1) slots.set(s, new Set([person(a[1])?.id || a[1]]));
+            else if (cmd === 'hide_portrait') { if (s === 'all') slots.clear(); else slots.delete(s); }
+            else if (['clear_portraits', 'set_scene', 'reset_stage'].includes(cmd)) slots.clear();
+        },
+        items(kind, ctx) {
+            const d = kit.data;
+            if (!d) return [];
+            const slots = ctx.slots || new Map(), args = ctx.args || [];
+            const inSlot = s => [...(slots.get(String(s || '').toLowerCase()) || [])].map(person).filter(Boolean);
+            const shown = () => ctx.name === 'show_portrait' ? [person(args[1] || '')].filter(Boolean) : inSlot(args[0]);
+            const file = v => ({ label: v.split('/').pop(), show: v.split('/').pop(), detail: v });
+            if (kind === 'slot') {
+                const all = [...new Set([...slots.keys(), ...d.slots, 'left', 'center', 'right'])].filter(s => s !== 'all');
+                return [...all.map(s => ({ value: s, label: inSlot(s).map(p => p.name).join(' or ') || 'free', rank: slots.has(s) === (ctx.name !== 'show_portrait') ? 0 : 5 })), ...(ctx.name === 'hide_portrait' ? [{ value: 'all', label: 'everyone' }] : [])];
+            }
+            if (kind === 'character') return d.characters.map(c => person(c.id)).map(p => ({ ...p, value: p.id, label: p.name, show: p.name, rank: isMinor(p.speaker || p.name) ? 2 : 6 }));
+            if (kind === 'speaker') return this.speakers(ctx.onStage || []);
+            if (kind === 'emotion') { const who = shown(); return names(d.emotions, e => ({ detail: who.length ? who.some(p => p.emotions.includes(e)) ? 'has a picture' : 'no picture of it: shows the usual one' : '' })); }
+            if (kind === 'tag') return [...new Set(shown().flatMap(p => Object.keys(p.tags)))].map(value => ({ value }));
+            if (kind === 'option') return names(d.options[args[0]]);
+            if (kind === 'background') return names(d.backgrounds, file);
+            if (kind === 'music') return names(d.music, file);
+            if (kind === 'sfx') return names(d.sfx, file);
+            return names({ position: d.positions, layout: d.layouts, allegiance: d.allegiances, flag: d.flags, choice_key: d.choices, counter: d.counters, battle: d.battles, note: d.notes,
+                place: d.places, tutorial: d.tutorials, condition: d.conditions, node: d.nodes }[kind]);
+        },
+        actions(c, tools) {
+            const p = c.person;
+            if (!p || !p.icon) return [];
+            const show = side => ({ label: `Put on stage ${side}`, title: c.offStage ? `Adds the line above their first line without a portrait (line ${c.offLine})` : 'Adds the line after the cursor',
+                run: () => { const line = `<<show_portrait ${side} ${/\s/.test(p.id) ? `"${p.id}"` : p.id} Normal>>`; if (c.offStage) tools.insertAbove(c.offLine, [line]); else tools.insertLines([line]); } });
+            return ['left', 'center', 'right'].map(show);
+        },
+    };
+    const btnInsert = h('button', { class: 'yw-btn', title: 'Add a command, a line or a condition on a new line: pick it, fill in its variables', onclick: () => { setView('edit'); aids.toggleInsert(); } }, '+ Insert');
+    const aids = YT ? YT.attach(editor, game, { host: root, onInsertToggle: on => btnInsert.classList.toggle('primary', on) }) : null;
+
     const main = h('div', { class: 'yw-main' },
         hosted ? h('div', { class: 'yw-col yw-left' },
             h('div', { class: 'yw-card' }, h('div', { class: 'yw-label', text: 'Scene' }), sceneSel, newBox, sceneInfo),
@@ -159,8 +241,8 @@ export function mount(root, { baseUrl = '', hosted = null } = {}) {
                     examplesBox))),
         h('div', { class: 'yw-col yw-right' },
             h('div', { class: 'yw-card grow' },
-                h('div', { class: 'yw-row' }, tabEdit, tabPreview, hosted ? null : tabImage, pathLabel, dirtyLabel),
-                editor, preview, hosted ? null : imagePane, fileInput,
+                h('div', { class: 'yw-row' }, tabEdit, tabPreview, hosted ? null : tabImage, aids ? btnInsert : null, pathLabel, dirtyLabel),
+                aids?.strip, aids?.insertPanel, editor, aids?.status, preview, hosted ? null : imagePane, fileInput,
                 h('div', { class: 'yw-row' }, btnOpenDraft, btnOpenScene, btnLoadFile, h('span', { class: 'yw-spacer' }), btnCheck, btnSave, btnPublish, hosted ? null : btnFolder)),
             h('div', { class: 'yw-card' },
                 h('div', { class: 'yw-row' }, summary, h('label', { class: 'yw-row', style: 'font-size:12px' }, notesToggle, 'show notes')),
@@ -211,6 +293,11 @@ export function mount(root, { baseUrl = '', hosted = null } = {}) {
                 b('Preview'), ' shows it with the game\'s pictures.')
             : p('Pick a scene, write a brief, Generate (KoboldCpp writes the draft), then edit it, Check, Save (to ', h('code', { text: 'YarnDrafts' }),
                 ') and Publish to Unity (writes the real .yarn file, with #line tags; the old one is backed up first).'),
+            YT ? [h('h4', { text: 'Writing a scene by hand' }),
+                p('The row above the text lists ', b('who is in the scene'), ', marked Character or not in the game; click someone to write a line for them or put them on the stage. The line under the text says who speaks on the cursor\u2019s line and who is on the stage there.'),
+                p(b('+ Insert'), ': pick a command (show_portrait, set_flag, play_bgm\u2026), a line, an option or a condition, fill in its variables, and it goes on a new line under the cursor. The commands come from the game\u2019s scripts. With the cursor on a command, Change\u2026 under the text opens it in the same form.'),
+                p('Suggestions come up as you type a name at the start of a line, a command after ', h('code', { text: '<<' }), ', or a character, expression, background, flag\u2026 in one: Tab or Enter takes the marked one (a name only with Tab), Esc closes the list, Ctrl+Space opens it. ',
+                    'Tab and Shift+Tab indent lines (Esc, then Tab, leaves the box), Ctrl+/ turns them into comments, Alt+\u2191 and Alt+\u2193 move them.')] : null,
             h('h4', { text: 'Characters, Classes, Manifests, Weapons, Powers, Status Effects, Notes, Battles, More' }),
             p('Each tab lists the assets of that kind, by folder. Click one to edit it. The form is built from the game\'s scripts, so it shows the same fields as Unity\'s Inspector, with the same names, tooltips (hover ⓘ), groups and show/hide rules. ',
                 b('More'), ' holds the rest: Cases, Tutorial Pages, Story Flags, AI Profiles, Cell Types, Combat Config and Music Settings.'),
@@ -257,6 +344,7 @@ export function mount(root, { baseUrl = '', hosted = null } = {}) {
 
     function isDirty() { return editor.value !== state.savedText; }
     function updateDirty() {
+        aids?.refresh(true);
         dirtyLabel.textContent = isDirty() ? '● unsaved' : '';
         const t = target();
         if (!t) return;
@@ -273,6 +361,7 @@ export function mount(root, { baseUrl = '', hosted = null } = {}) {
         btnStop.disabled = !on;
         sceneSel.disabled = on;
         editor.readOnly = on;
+        btnInsert.disabled = on;
     }
 
     function target() {
@@ -295,6 +384,7 @@ export function mount(root, { baseUrl = '', hosted = null } = {}) {
         editor.style.display = v === 'edit' ? '' : 'none';
         preview.style.display = v === 'preview' ? '' : 'none';
         imagePane.style.display = v === 'image' ? '' : 'none';
+        if (aids) { aids.strip.style.display = v === 'image' ? 'none' : ''; aids.status.style.display = v === 'edit' ? '' : 'none'; if (v !== 'edit') aids.toggleInsert(false); }
         if (v === 'preview') renderPreview();
         if (v === 'image') images.show();
     }
@@ -680,7 +770,7 @@ export function mount(root, { baseUrl = '', hosted = null } = {}) {
                     const slot = asset ? [...slots.values()].find(x => x.name.toLowerCase() === asset.toLowerCase()) : null;
                     el = h('div', { class: 'yw-pv-say' },
                         slot ? h('img', { loading: 'lazy', class: 'yw-pv-face tiny', src: portraitUrl(slot.name, slot.emotion, slot.tag), alt: '', onerror: e => { e.target.style.display = 'none'; } }) : null,
-                        h('div', {}, h('div', { class: 'yw-pv-name', text: m[1].trim() }), h('div', { text: m[2] })));
+                        h('div', {}, h('div', { class: 'yw-pv-name' }, m[1].trim(), ' ', !kit.data ? null : kit.byName.has(m[1].trim().toLowerCase()) ? h('span', { class: 'yt-badge other', text: 'Character' }) : h('span', { class: 'yt-badge none', text: 'not in the game' })), h('div', { text: m[2] })));
                 } else {
                     el = h('div', { class: 'yw-pv-narr', text: s });
                 }
@@ -827,6 +917,7 @@ export function mount(root, { baseUrl = '', hosted = null } = {}) {
             updateDirty();
             showProblems(r.problems);
             addLog(hosted ? `Saved ${shortPath(r.saved_to)} on your branch.` : `Saved ${r.saved_to}`, 'ok');
+            loadKit();
             if (r.backup && !hosted) addLog(`Previous version kept as ${r.backup}`);
             loadScenes(sceneSel.value).then(describeScene).catch(() => {});
         } catch (e) { addLog(e.message, 'err'); }
@@ -904,6 +995,10 @@ export function mount(root, { baseUrl = '', hosted = null } = {}) {
         const btnFindBeats = h('button', { class: 'yw-link', onclick: () => findBeats(), title: 'The chat AI (KoboldCpp) splits the scene in the editor into beats; they are saved for this scene' }, 'find beats');
         const beatRow = h('div', { class: 'yw-row', style: 'display:none' }, h('span', { class: 'yw-label', text: 'Beat' }), h('span', { class: 'yw-grow' }, beatSel), btnFindBeats);
         const momentInfo = h('div', { class: 'yw-img-moment' });
+        // Outfits: as the scene shows them (a portrait tagged Casual wears its casual outfit), or everyone in one set
+        const outfitSel = h('select', { title: 'Which outfit the people in the picture wear (each look has a standard and a casual outfit, under Looks)' },
+            h('option', { value: 'scene', text: 'Outfits as the scene shows them' }), h('option', { value: 'standard', text: 'Everyone in their standard outfit' }),
+            h('option', { value: 'casual', text: 'Everyone in their casual outfit' }));
         const direction = h('textarea', { rows: 2, placeholder: 'Optional: what you want in the picture. E.g. "close-up of Gwen yanking MC through the door by her coat". Names are fine.' });
         const btnAI = h('button', { class: 'yw-btn primary', onclick: () => buildPrompt(true), title: 'The chat model (KoboldCpp) reads the scene around the moment and writes the picture description' }, 'Write prompt with AI');
         const btnQuick = h('button', { class: 'yw-btn', onclick: () => buildPrompt(false), title: 'Assemble a prompt straight from the stage: who is shown, their looks and expressions, the background' }, 'Quick prompt');
@@ -944,6 +1039,7 @@ export function mount(root, { baseUrl = '', hosted = null } = {}) {
                         h('button', { class: 'yw-link', onclick: () => refreshMoment(true), title: 'Read the scene again' }, 'refresh')),
                     beatRow,
                     momentInfo,
+                    h('div', { class: 'yw-row' }, h('span', { class: 'yw-label', text: 'Outfits' }), h('span', { class: 'yw-grow' }, outfitSel)),
                     h('div', { class: 'yw-label', text: 'Direction' }), direction,
                     h('div', { class: 'yw-row' }, btnAI, btnQuick),
                     h('div', { class: 'yw-label', text: 'Prompt' }), positive,
@@ -974,6 +1070,7 @@ export function mount(root, { baseUrl = '', hosted = null } = {}) {
                     : `ComfyUI not reachable at ${c.url}`;
                 btnStartComfy.style.display = c.up || c.stuck ? 'none' : '';
                 btnFree.style.display = c.up ? '' : 'none';
+                if (!store('img.profile.v2')) { if (store('img.profile') === 'anima') store('img.profile', null); store('img.profile.v2', '1'); }
                 const prev = profileSel.value || store('img.profile') || st.default_profile;
                 profileSel.replaceChildren(...st.profiles.map(p => h('option', { value: p.id, text: p.label + (p.ready ? '' : ' (not ready)'), title: p.why || '' })));
                 if (![...profileSel.options].some(o => o.value === prev)) profileSel.value = st.default_profile; else profileSel.value = prev;
@@ -1014,7 +1111,7 @@ export function mount(root, { baseUrl = '', hosted = null } = {}) {
 
         // ---- moment ----
         function momentRequest() {
-            return { text: editor.value, line: state.pickLine || caretLine(), mode: modeSel.value, scene: scenePath(), beat: parseInt(beatSel.value, 10) || 1 };
+            return { text: editor.value, line: state.pickLine || caretLine(), mode: modeSel.value, scene: scenePath(), beat: parseInt(beatSel.value, 10) || 1, outfits: outfitSel.value };
         }
         // ---- beats ----
         function fillBeats(r) {
@@ -1046,6 +1143,7 @@ export function mount(root, { baseUrl = '', hosted = null } = {}) {
         let momentSeq = 0;      // only the latest refresh may draw (an older, slower answer is dropped)
         async function refreshMoment(reload) {
             const my = ++momentSeq;
+            outfitSel.value = store(key('outfits')) || 'scene';
             beatRow.style.display = modeSel.value === 'beat' ? '' : 'none';
             if (!editor.value.trim()) { momentInfo.replaceChildren(h('div', { class: 'yw-sub', text: 'Open or write a scene first.' })); S.moment = null; renderLooks(); return; }
             try {
@@ -1077,7 +1175,7 @@ export function mount(root, { baseUrl = '', hosted = null } = {}) {
                 h('div', { class: 'yw-row', style: 'align-items:flex-start' }, bg,
                     h('div', { class: 'yw-col', style: 'gap:4px' },
                         h('div', { style: 'font-size:12px' }, h('span', { class: 'yw-sub', text: 'Place: ' }), m.place || 'no background'),
-                        h('div', { class: 'yw-row', style: 'gap:4px' }, m.cast.length ? m.cast.map(c => h('span', { class: 'yw-tag' + (c.minor ? ' yw-minor' : ''), title: c.look }, `${c.name} · ${c.emotion}${c.tag ? ' · ' + c.tag : ''}${c.minor ? ' · under 18' : ''}`))
+                        h('div', { class: 'yw-row', style: 'gap:4px' }, m.cast.length ? m.cast.map(c => h('span', { class: 'yw-tag' + (c.minor ? ' yw-minor' : ''), title: c.look }, `${c.name} · ${c.emotion}${c.tag && !(c.tag.toLowerCase() === 'casual' && c.wearing) ? ' · ' + c.tag : ''}${c.wearing ? ' · ' + c.wearing + ' outfit' : ''}${c.minor ? ' · under 18' : ''}`))
                             : h('span', { class: 'yw-sub', style: 'font-size:12px', text: 'Nobody on stage (MC may still be there, narrating).' })))),
                 state.pickLine || m.mode === 'beat' || m.mode === 'whole' ? null : h('div', { class: 'yw-sub', style: 'font-size:12px', text: 'Tip: put the cursor on a line in Edit, or click a line in Preview, to pick the moment.' })].filter(Boolean));
         }
@@ -1092,11 +1190,13 @@ export function mount(root, { baseUrl = '', hosted = null } = {}) {
             for (const c of m.cast) {
                 const entry = S.looks.characters[c.key] || {};
                 const look = h('textarea', { rows: 2, placeholder: 'Body, face, hair, eyes…' }); look.value = entry.look || (c.known_look ? c.look : '');
-                const outfit = h('input', { type: 'text', placeholder: 'Default outfit' }); outfit.value = entry.outfit || '';
+                const outfit = h('input', { type: 'text', placeholder: 'Standard outfit' }); outfit.value = entry.outfit || '';
+                const casual = h('input', { type: 'text', placeholder: 'Casual outfit (when the scene shows them in Casual)' }); casual.value = entry.casual || '';
+                if (c.key.includes('#')) casual.style.display = 'none';
                 const count = h('select', {}, ['1girl', '1boy', '1other'].map(v => h('option', { value: v, text: v })));
                 count.value = entry.count || '1girl';
-                fields.push({ key: c.key, look, outfit, count });
-                rows.push(h('div', { class: 'yw-col', style: 'gap:4px' }, h('div', { style: 'font-size:12px; font-weight:600' }, `${c.name}${c.key.includes('#') ? ' (' + c.key.split('#')[1] + ')' : ''}`), look, h('div', { class: 'yw-row' }, h('span', { class: 'yw-grow' }, outfit), count)));
+                fields.push({ key: c.key, look, outfit, casual, count });
+                rows.push(h('div', { class: 'yw-col', style: 'gap:4px' }, h('div', { style: 'font-size:12px; font-weight:600' }, `${c.name}${c.key.includes('#') ? ' (' + c.key.split('#')[1] + ')' : ''}`), look, h('div', { class: 'yw-row' }, h('span', { class: 'yw-grow' }, outfit), count), casual));
             }
             let place = null;
             if (m.background) {
@@ -1106,7 +1206,7 @@ export function mount(root, { baseUrl = '', hosted = null } = {}) {
             }
             const save = async () => {
                 const characters = {};
-                for (const f of fields) characters[f.key] = { look: f.look.value, outfit: f.outfit.value, count: f.count.value };
+                for (const f of fields) characters[f.key] = { look: f.look.value, outfit: f.outfit.value, count: f.count.value, ...(f.key.includes('#') ? {} : { casual: f.casual.value }) };
                 const places = place ? { [m.background]: place.value } : {};
                 try {
                     await api('/api/image/looks', { method: 'POST', body: JSON.stringify({ characters, places }) });
@@ -1267,6 +1367,7 @@ export function mount(root, { baseUrl = '', hosted = null } = {}) {
 
         baseSel.addEventListener('change', baseChanged);
         modeSel.addEventListener('change', () => { store('img.mode', modeSel.value); refreshMoment(); });
+        outfitSel.addEventListener('change', () => { store(key('outfits'), outfitSel.value); refreshMoment(); });
         beatSel.addEventListener('change', () => { store(key('beat'), beatSel.value); refreshMoment(); });
         direction.addEventListener('input', () => store(key('dir'), direction.value));
         positive.addEventListener('input', () => { store(key('pos'), positive.value); S.promptCast = null; });
@@ -1330,7 +1431,7 @@ export function mount(root, { baseUrl = '', hosted = null } = {}) {
         else if (state.tab === 'scenes' && !state.generating) doSave();
     });
     root.addEventListener('keydown', e => {
-        if (e.key === 'Tab' && e.target === editor && !e.shiftKey) {
+        if (!aids && e.key === 'Tab' && e.target === editor && !e.shiftKey) {
             e.preventDefault();
             editor.setRangeText('    ', editor.selectionStart, editor.selectionEnd, 'end');
             updateDirty();
@@ -1354,6 +1455,7 @@ export function mount(root, { baseUrl = '', hosted = null } = {}) {
             await loadDraft(true);
         }
         loadCharacters().catch(e => addLog(e.message, 'err'));
+        loadKit();
     }
     init();
     const timer = hosted ? null : setInterval(() => { if (root.isConnected && !state.generating) refreshStatus(); }, 15000);

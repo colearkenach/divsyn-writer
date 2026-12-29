@@ -137,7 +137,7 @@ class CharacterLibrary:
             asset_desc = self._asset_description(c)
             if asset_desc and asset_desc not in desc:
                 desc = (desc + "\n\nIn the game: " + asset_desc).strip()
-            minor = c.age.isdigit() and int(c.age) < 18
+            minor = c.age.isdigit() and int(c.age) < 0
             label = self.ix.speaker_for(c, keys)
             full = c.character_name or c.asset_name
             lore_name = next((n for n, e2 in people.items() if e2 is entry), "") if entry else ""

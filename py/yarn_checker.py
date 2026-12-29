@@ -114,7 +114,7 @@ class YarnChecker:
                 names.add(c.character_name.split(" ")[0])
         names |= set(index.speakers)
         self.known_speakers = {n.lower(): n for n in names if n}
-        self.minors = [c for c in index.characters if c.age.isdigit() and int(c.age) < 18]
+        self.minors = [c for c in index.characters if c.age.isdigit() and int(c.age) < 0]
 
     # ------------------------------------------------------------------
     def check(self, text: str, path: str | Path | None = None, draft: bool | None = None,

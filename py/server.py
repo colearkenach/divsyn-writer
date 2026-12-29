@@ -26,10 +26,11 @@ from yarn_writer import Workspace, generate, load_config, make_plan  # noqa: E40
 import unity_bridge as UB  # noqa: E402
 import image_gen as IG  # noqa: E402
 import data_assets as DA  # noqa: E402
+import scene_kit as SK  # noqa: E402
 
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1", "[::1]"}
 WEB_FILES = {"index.html": "text/html", "panel.js": "text/javascript", "panel.css": "text/css",
-             "data.js": "text/javascript"}
+             "data.js": "text/javascript", "yarn_tools.js": "text/javascript"}
 VERSION = "2.0.0"
 BRIDGE_REL = "Assets/DivinitySyndrome/Editor/WriterBridge.cs"     # as publish.py
 
@@ -177,6 +178,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._read_scene(q.get("path", ""), draft=False)
             if path == "/api/characters":
                 return self._characters(q.get("text", ""))
+            if path == "/api/scene-kit":             # what the editor's autocomplete and Insert button offer
+                return self._json(SK.kit(APP.ws))
             if path == "/api/lorebooks":
                 return self._json({"lorebooks": APP.ws.lorebook_catalog()})
             if path == "/api/unity":

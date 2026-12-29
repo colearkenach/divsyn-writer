@@ -315,3 +315,9 @@
   .yw-root { height: auto; min-height: 100%; }
   .yw-root .yw-main, .yw-root .yw-left, .yw-root .yw-data { overflow: visible; }
 }
+
+/* Writing aids (Dec 2026, yarn_tools.js): with the Insert panel open the right side scrolls, so the text keeps its room. */
+.yw-root { --yt-onaccent: #1c1408; }
+.yw-root .yt-insert { max-height: 42vh; }
+.yw-right:has(.yt-insert:not([style*="none"])) { overflow-y: auto; }
+.yw-right:has(.yt-insert:not([style*="none"])) > .yw-card.grow { flex: 1 0 auto; }

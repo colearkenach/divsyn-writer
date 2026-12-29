@@ -32,6 +32,7 @@ class Param:
     name: str
     type: str          # string | float | int | bool
     optional: bool
+    default: str = ""   # as written in the script, without quotes or the f
 
 
 @dataclass
@@ -150,7 +151,7 @@ class ProjectIndex:
             if params is None or len(params) != len(types):
                 params = [Param(f"arg{i + 1}", t, False) for i, t in enumerate(types)]
             else:
-                params = [Param(p.name, types[i] or p.type, p.optional) for i, p in enumerate(params)]
+                params = [Param(p.name, types[i] or p.type, p.optional, p.default) for i, p in enumerate(params)]
             self.commands[name] = CommandSig(name, target, params)
         for m in re.finditer(r'AddFunction<([^>]*)>\(\s*"(\w+)"', src):
             types = [_csharp_type(t) for t in _split_params(m.group(1))]
@@ -177,7 +178,8 @@ class ProjectIndex:
             bits = decl.split()
             if len(bits) < 2:
                 continue
-            params.append(Param(bits[-1], _csharp_type(bits[-2]), bool(default.strip())))
+            params.append(Param(bits[-1], _csharp_type(bits[-2]), bool(default.strip()),
+                                re.sub(r"(?<=\d)f$", "", default.strip()).strip('"')))
         return params
 
     def _load_emotions(self) -> None:
