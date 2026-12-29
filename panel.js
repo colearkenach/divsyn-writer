@@ -1,14 +1,14 @@
 // DivSyn Writer page (http://127.0.0.1:5056/), formerly the Yarn Writer. SillyTavern's wand menu opens it in its
 // own tab. Scenes (Yarn drafts) plus the game's data tabs (data.js). All project work happens in the local helper
 // (server.py); this file is only the interface.
-import { createDataTabs } from './data.js?v=4df05a0340';     // (the hosted build fills in its version)
+import { createDataTabs } from './data.js?v=23556309db';     // (the hosted build fills in its version)
 
 export const VERSION = '2.0.0';
 
 // The writing aids for Yarn scenes (yarn_tools.js, shared with the B&S Writer). A helper started before they were added
 // doesn't serve that file: the page then works as it did, without them.
 let YT = null;
-try { YT = await import('./yarn_tools.js?v=4df05a0340'); } catch { YT = null; }
+try { YT = await import('./yarn_tools.js?v=23556309db'); } catch { YT = null; }
 
 const DATA_TABS = [['characters', 'Characters'], ['classes', 'Classes'], ['manifests', 'Manifests'], ['weapons', 'Weapons'],
     ['powers', 'Powers'], ['status', 'Status Effects'], ['notes', 'Notes'], ['battles', 'Battles'], ['more', 'More']];
